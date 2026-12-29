@@ -34,6 +34,10 @@ form{display:flex;gap:8px;flex-wrap:wrap}form input[type=text]{flex:1;min-width:
 .ev{border-radius:8px;padding:6px;margin-top:6px;background:#dbe7f5}.ev.Devoir{background:#f6dcd3}.ev.Matière{background:#e2eed6}
 .auj{border:2px solid #5b82b5}.mois .jour{min-height:90px}
 canvas{width:100%;height:100%;touch-action:none;background:#efe7d4;border-radius:16px;display:block;-webkit-user-select:none}
+ canvas.papier{background:#fbf0c4}
+.voile{position:fixed;inset:0;background:#2f2a2466;display:flex;align-items:center;justify-content:center;z-index:2}
+.boite{background:var(--creme);border-radius:22px;padding:22px;width:min(560px,92vw);max-height:80vh;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.boite .ligne{margin:0}.sous{margin-left:28px!important}
 .barres{display:flex;gap:14px;height:200px;align-items:flex-end;margin:16px 0}
 .mb{flex:1;text-align:center;font-size:13px;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
 .mb div{display:flex;gap:4px;align-items:flex-end;justify-content:center;flex:1}.mb i{width:28px;border-radius:6px 6px 0 0}
@@ -45,7 +49,7 @@ canvas{width:100%;height:100%;touch-action:none;background:#efe7d4;border-radius
 const V=[["Le Seigneur est mon berger, je ne manquerai de rien.","Psaume 23, 1"],["Je puis tout en celui qui me fortifie.","Philippiens 4, 13"],["Venez à moi, vous tous qui êtes fatigués, et je vous soulagerai.","Matthieu 11, 28"],["Demandez, et l’on vous donnera ; cherchez, et vous trouverez.","Matthieu 7, 7"],["Je suis le chemin, la vérité et la vie.","Jean 14, 6"],["Dieu est amour.","1 Jean 4, 8"],["Ta parole est une lampe devant mes pas, une lumière sur mon sentier.","Psaume 119, 105"],["Confie-toi de tout ton cœur au Seigneur.","Proverbes 3, 5"],["Je suis la lumière du monde.","Jean 8, 12"],["Heureux les artisans de paix, car ils seront appelés enfants de Dieu.","Matthieu 5, 9"],["La charité est patiente, elle est bonne.","1 Corinthiens 13, 4"],["Je vous laisse la paix, je vous donne ma paix.","Jean 14, 27"],["Aimez-vous les uns les autres, comme je vous ai aimés.","Jean 15, 12"],["Le Seigneur est ma lumière et mon salut : qui craindrais-je ?","Psaume 27, 1"],["Ne crains rien, car je suis avec toi.","Isaïe 41, 10"],["Réjouissez-vous dans le Seigneur en tout temps.","Philippiens 4, 4"],["Rien n’est impossible à Dieu.","Luc 1, 37"],["Cherchez premièrement le royaume de Dieu et sa justice.","Matthieu 6, 33"],["Que tout ce que vous faites se fasse dans la charité.","1 Corinthiens 16, 14"],["Arrêtez, et reconnaissez que je suis Dieu.","Psaume 46, 11"],["Voici que je suis avec vous tous les jours, jusqu’à la fin du monde.","Matthieu 28, 20"],["Fortifie-toi et prends courage.","Josué 1, 9"],["Déchargez-vous sur lui de tous vos soucis.","1 Pierre 5, 7"],["Goûtez et voyez combien le Seigneur est bon.","Psaume 34, 9"]];
 const J=["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"];
 let S={ordre:["budget","notes","agenda","todo"],budget:[],dossiers:[],ev:[],rec:[],todo:[]};
-let vue="home",sem=new Date(),mois=new Date(),modeMois=false,dos=null,note=null,db,t;
+let vue="home",sem=new Date(),mois=new Date(),modeMois=false,dos=null,note=null,panneau=false,demande=null,apres=null,db,t;
 const $=s=>document.querySelector(s),app=$("#app");
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -72,10 +76,11 @@ return tete("Budget",`<b>Solde : ${eur(tot(1)-tot(-1))}</b>`)+`<div class="corps
 <div class="barres">${ms.map(m=>`<div class="mb"><div><i style="height:${m.g/max*100}%;background:#6fa877"></i><i style="height:${m.p/max*100}%;background:#d9806b"></i></div>${m.n}<br>+${Math.round(m.g)} / −${Math.round(m.p)}</div>`).join("")}</div><p>Vert : gains. Rouge : dépenses.</p>
 ${[...S.budget].sort((a,b)=>b.d.localeCompare(a.d)).map(x=>`<div class="ligne"><span>${esc(x.n)} <small>${x.d.split("-").reverse().join("/")}</small></span><b>${x.s>0?"+":"−"}${eur(x.m)}</b>${del("budget",x.id)}</div>`).join("")}</div>`},
 
-notes(){if(note)return tete(esc(note.n),`<button data-a="annuler">Annuler le trait</button><button data-a="centrer">Recentrer</button>`)+`<div class="corps"><canvas></canvas></div>`;
-const L=dos?dos.notes:S.dossiers;
-return tete(dos?esc(dos.n):"Notes")+`<div class="corps"><form data-f="${dos?"note":"dossier"}"><input type="text" name="n" placeholder="Nom ${dos?"de la note":"du dossier"}" required><button>Créer</button></form>
-${L.map(x=>`<div class="ligne"><span data-a="ouvrir" data-i="${x.id}">${dos?"📝":"📁"} ${esc(x.n)}</span>${del(dos?"note":"dossiers",x.id)}</div>`).join("")||"<p><br>Rien pour l’instant : donne un nom et touche Créer.</p>"}</div>`},
+notes(){note=courante();
+const liste=S.dossiers.map(d=>`<div class="ligne"><span data-a="deplier" data-i="${d.id}">📁 ${esc(d.n)} (${d.notes.length})</span>${S.brouillon?`<button data-a="ranger" data-i="${d.id}">Enregistrer ici</button>`:""}${del("dossiers",d.id)}</div>${dos==d.id?d.notes.map(x=>`<div class="ligne sous"><span data-a="ouvrir" data-i="${x.id}">📝 ${esc(x.n)}</span>${del("note",x.id)}</div>`).join(""):""}`).join("");
+return tete("Notes",`<button data-a="annuler">Annuler le trait</button><button data-a="centrer">Recentrer</button><button data-a="panneau">Enregistrer</button><button data-a="creer">Créer</button>`)+`<div class="corps"><canvas class="papier"></canvas></div>`
++(panneau?`<div class="voile"><div class="boite"><header><h2>Mes dossiers</h2><button data-a="fermer">Fermer</button></header>${S.brouillon?`<input type="text" id="nom" value="${esc(S.brouillon.n)}" placeholder="Nom de la note">`:"<p>Cette note est déjà enregistrée.</p>"}<form data-f="dossier"><input type="text" name="n" placeholder="Nouveau dossier" required><button>Créer le dossier</button></form>${liste||"<p>Crée d’abord un dossier.</p>"}</div></div>`:"")
++(demande?`<div class="voile"><div class="boite"><p>Ta note n’est pas enregistrée. Que veux-tu faire ?</p><button data-a="garder">Enregistrer</button><button data-a="jeter">Supprimer la note</button><button data-a="fermer">Annuler</button></div></div>`:"")},
 
 agenda(){const auj=cle(new Date());
 const evs=k=>S.ev.filter(e=>e.d==k);
@@ -91,12 +96,24 @@ ${[...S.rec].sort((a,b)=>a.j-b.j||a.h.localeCompare(b.h)).map(r=>`<div class="li
 
 todo(){return tete("To do list")+`<div class="corps"><form data-f="todo"><input type="text" name="n" placeholder="Nouvelle tâche" required><button>Ajouter</button></form>${S.todo.map(x=>`<div class="ligne ${x.ok?"fait":""}"><button class="case" data-a="coche" data-i="${x.id}">${x.ok?"✓":""}</button><span>${esc(x.n)}</span>${del("todo",x.id)}</div>`).join("")}</div>`}
 };
-function rendre(){app.innerHTML=vues[vue]();if(vue=="home")deplacer();if(vue=="notes"&&note)dessin()}
+const toutes=()=>S.dossiers.flatMap(d=>d.notes);
+const neuve=()=>({id:id(),n:"",traits:[]});
+function courante(){if(S.brouillon)return S.brouillon;const x=toutes().find(x=>x.id==S.derniere);return x||(S.brouillon=neuve())}
+function aller(cible){if(cible=="neuve")S.brouillon=neuve();else{S.brouillon=null;S.derniere=cible}panneau=false;demande=null}
+function quitter(cible){if(S.brouillon?.traits.length){demande=cible;panneau=false}else aller(cible)}
+function rendre(){app.innerHTML=vues[vue]();if(vue=="home")deplacer();if(vue=="notes")dessin()}
 
 app.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const{a,i,l}=b.dataset;
-if(a=="retour"){if(note)note=null;else if(dos)dos=null;else vue="home"}
-if(a=="suppr"){if(!confirm("Supprimer ?"))return;if(l=="note")dos.notes=dos.notes.filter(x=>x.id!=i);else S[l]=S[l].filter(x=>x.id!=i)}
-if(a=="ouvrir"){if(dos)note=dos.notes.find(x=>x.id==i);else dos=S.dossiers.find(x=>x.id==i)}
+if(a=="retour"){vue="home";panneau=false;demande=null}
+if(a=="panneau")panneau=true;
+if(a=="fermer"){panneau=false;demande=null;apres=null}
+if(a=="deplier")dos=dos==i?null:i;
+if(a=="creer")quitter("neuve");
+if(a=="garder"){panneau=true;apres=demande;demande=null}
+if(a=="jeter"){const c=demande;S.brouillon=null;aller(c)}
+if(a=="ranger"){const n=S.brouillon;n.n=$("#nom").value.trim()||"Note du "+fr(new Date(),{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});S.dossiers.find(d=>d.id==i).notes.push(n);S.brouillon=null;S.derniere=n.id;dos=i;panneau=false;if(apres){aller(apres);apres=null}}
+if(a=="suppr"){if(!confirm("Supprimer ?"))return;if(l=="note")S.dossiers.forEach(d=>d.notes=d.notes.filter(x=>x.id!=i));else S[l]=S[l].filter(x=>x.id!=i)}
+if(a=="ouvrir")quitter(i);
 if(a=="nav"){if(modeMois)mois=new Date(mois.getFullYear(),mois.getMonth()+ +i,1);else sem=plus(sem,7*i)}
 if(a=="today"){sem=new Date();mois=new Date()}
 if(a=="mode"){modeMois=!modeMois;if(modeMois)mois=sem}
@@ -106,9 +123,11 @@ if(a=="annuler")note.traits.pop();
 if(a=="export"){const u=document.createElement("a");u.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));u.download="sauvegarde-"+cle(new Date())+".json";u.click();return}
 save();rendre()});
 
+app.addEventListener("input",e=>{if(e.target.id=="nom"){S.brouillon.n=e.target.value;save()}});
+
 app.addEventListener("submit",e=>{e.preventDefault();const f=e.target.dataset.f,o=Object.fromEntries(new FormData(e.target));o.id=id();
 if(f=="budget"){o.m=+o.m;o.s=+o.s}
-if(f=="dossier"){o.notes=[];S.dossiers.push(o)}else if(f=="note"){o.traits=[];dos.notes.push(o)}else S[f].push(o);
+if(f=="dossier"){o.notes=[];S.dossiers.push(o)}else S[f].push(o);
 if(f=="ev"){sem=new Date(o.d+"T12:00");mois=sem}
 save();rendre()});
 
@@ -126,7 +145,7 @@ function dessin(){const c=$("canvas"),x=c.getContext("2d"),r=devicePixelRatio,n=
 c.width=c.clientWidth*r;c.height=c.clientHeight*r;
 let v=n.v||{x:20,y:20,s:1};
 const ligne=T=>{x.beginPath();x.moveTo(...T[0]);T.forEach(p=>x.lineTo(...p));x.stroke()};
-const peindre=()=>{x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.setTransform(r*v.s,0,0,r*v.s,r*v.x,r*v.y);x.fillStyle="#fffdf7";x.fillRect(0,0,1300,1800);x.lineCap=x.lineJoin="round";x.lineWidth=2.5;x.strokeStyle="#26324a";n.traits.forEach(ligne)};
+const peindre=()=>{x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.setTransform(r*v.s,0,0,r*v.s,r*v.x,r*v.y);x.lineCap=x.lineJoin="round";x.lineWidth=2.5;x.strokeStyle="#26324a";n.traits.forEach(ligne)};
 const pos=e=>{const b=c.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
 const page=([a,b])=>[Math.round((a-v.x)/v.s*10)/10,Math.round((b-v.y)/v.s*10)/10];
 c.onpointerdown=e=>{e.preventDefault();c.setPointerCapture(e.pointerId);if(e.pointerType=="pen"){stylet=e.pointerId;doigts.clear();trait=[page(pos(e))];n.traits.push(trait)}else if(e.pointerType=="touch"&&stylet===null)doigts.set(e.pointerId,pos(e))};
@@ -142,7 +161,7 @@ peindre()}
 
 setInterval(()=>{const p=$(".verset");if(p)p.innerHTML=verset()},30000);
 addEventListener("pagehide",ecrire);
-addEventListener("resize",()=>{if(vue=="home"||note)rendre()});
+addEventListener("resize",()=>{if(vue=="home"||(vue=="notes"&&!panneau))rendre()});
 const o=indexedDB.open("monespace",1);
 o.onupgradeneeded=()=>o.result.createObjectStore("s");
 o.onsuccess=()=>{db=o.result;const g=db.transaction("s").objectStore("s").get("d");g.onsuccess=()=>{if(g.result)S=g.result;rendre()}};
